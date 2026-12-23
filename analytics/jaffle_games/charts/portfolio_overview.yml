@@ -2,7 +2,7 @@
 title: Jaffle Games Portfolio Overview
 notes: Executive view of revenue, player activity, storefront mix, and player sentiment across the seed extract.
 text: |
-  Revenue reversals (refunds and chargebacks) are signed negative, and storefront fees are excluded from studio net revenue. The views use the full period present in the source files.
+  Revenue reversals (refunds and chargebacks) are signed negative, and storefront fees are excluded from studio net revenue. The source extract ends on Aug 5, 2026, so the final August values are partial.
 
 queries:
   headline:
@@ -86,7 +86,10 @@ queries:
         t.title_name,
         COUNT(*) AS review_count,
         ROUND(AVG(CAST(r.rating AS DOUBLE)), 2) AS average_rating,
-        ROUND(AVG(CASE WHEN CAST(r.is_recommended AS BOOLEAN) THEN 1.0 ELSE 0.0 END), 3) AS recommendation_rate
+        CONCAT(
+          CAST(ROUND(AVG(CASE WHEN CAST(r.is_recommended AS BOOLEAN) THEN 1.0 ELSE 0.0 END) * 100, 1) AS VARCHAR),
+          '%'
+        ) AS recommendation_rate
       FROM reviews AS r
       JOIN titles AS t ON r.title_id = t.title_id
       GROUP BY t.title_name
@@ -172,8 +175,6 @@ charts:
       columns:
         average_rating:
           format: rating
-        recommendation_rate:
-          format: percent
 
 rows:
   - cols:
