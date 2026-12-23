@@ -1,0 +1,90 @@
+version: 2
+
+models:
+  - name: mart_data_quality
+    description: >
+      The cleanup ledger the analytics team shows when someone asks whether the numbers can be
+      trusted: one row per source feed and cleanup rule, with how many raw rows the rule touched,
+      what staging (or an intermediate model reusing it) did about it (dropped, repaired, flagged,
+      converted), and when the feed last landed. Raw row counts are taken before the rule ran.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_feed, rule_name]
+    columns:
+      - name: source_feed
+        description: Raw feed the rule applies to.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  [
+                    raw_play_sessions,
+                    raw_transactions,
+                    raw_players,
+                    raw_high_scores,
+                    raw_titles,
+                    raw_releases,
+                  ]
+      - name: staged_model
+        description: >
+          Model that owns the cleanup for this rule — a staging model, or an intermediate model
+          reusing the staging output when that's where the rule's logic actually lives.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  [
+                    stg_play_sessions,
+                    stg_transactions,
+                    stg_players,
+                    stg_high_scores,
+                    stg_titles,
+                    stg_releases,
+                    int_transactions,
+                    int_play_sessions_enriched,
+                  ]
+      - name: primary_staging_model
+        description: The feed's staging model — one per feed, used for the raw-vs-staged row counts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  [
+                    stg_play_sessions,
+                    stg_transactions,
+                    stg_players,
+                    stg_high_scores,
+                    stg_titles,
+                    stg_releases,
+                  ]
+      - name: rule_name
+        description: The rule, phrased as the problem it handles.
+      - name: rule_action
+        description: >
+          What happens when the rule matches: dropped (discarded), repaired (dirty data fixed),
+          converted (every matching row reformatted the same way — not a defect), or flagged
+          (left for a human).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [dropped, repaired, flagged, converted]
+      - name: rows_affected
+        description: Raw rows the rule matched, counted before the rule ran.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "<= raw_rows"
+      - name: raw_rows
+        description: Rows in the raw feed as delivered.
+      - name: staged_rows
+        description: Rows surviving into the staging model.
+      - name: rows_dropped
+        description: Raw rows the staging model discards outright.
+      - name: loaded_at
+        description: Most recent load timestamp on the raw feed — the feed's freshness.
+      - name: share_of_feed
+        description: rows_affected as a share of the raw feed, so a rule's weight is comparable across feeds.

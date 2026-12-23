@@ -1,0 +1,7 @@
+jaffle_games:
+  target: duckdb
+  outputs:
+    duckdb:
+      type: duckdb
+      path: jaffle_games.duckdb
+      threads: 4
