@@ -5,3 +5,6 @@ logs/
 *.duckdb.wal
 *.duckdb
 dbt_internal_packages/
+renders/
+.venv/
+__pycache__/

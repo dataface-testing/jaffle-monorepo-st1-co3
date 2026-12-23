@@ -1,0 +1,195 @@
+# yaml-language-server: $schema=https://docs.dbtcharts.com/schema/board.json
+title: Jaffle Games Portfolio Overview
+notes: Executive view of revenue, player activity, storefront mix, and player sentiment across the seed extract.
+text: |
+  Revenue reversals (refunds and chargebacks) are signed negative, and storefront fees are excluded from studio net revenue. The views use the full period present in the source files.
+
+queries:
+  headline:
+    source: portfolio
+    sql: |
+      WITH tx AS (
+        SELECT
+          transaction_id,
+          player_id,
+          CASE
+            WHEN transaction_type IN ('refund', 'chargeback') THEN -1
+            ELSE 1
+          END * (CAST(gross_amount_usd AS DOUBLE) - CAST(platform_fee_usd AS DOUBLE)) AS studio_net_revenue_usd
+        FROM transactions
+      )
+      SELECT
+        ROUND((SELECT SUM(studio_net_revenue_usd) FROM tx), 2) AS studio_net_revenue_usd,
+        (SELECT COUNT(DISTINCT player_id) FROM play_sessions) AS players_seen,
+        (SELECT ROUND(AVG(CAST(rating AS DOUBLE)), 2) FROM reviews) AS average_rating
+
+  monthly_revenue:
+    source: portfolio
+    sql: |
+      SELECT
+        CAST(DATE_TRUNC('month', CAST(transaction_at AS TIMESTAMP)) AS DATE) AS activity_month,
+        ROUND(SUM(
+          CASE
+            WHEN transaction_type IN ('refund', 'chargeback') THEN -1
+            ELSE 1
+          END * (CAST(gross_amount_usd AS DOUBLE) - CAST(platform_fee_usd AS DOUBLE))
+        ), 2) AS studio_net_revenue_usd
+      FROM transactions
+      GROUP BY 1
+      ORDER BY 1
+
+  title_revenue:
+    source: portfolio
+    sql: |
+      SELECT
+        t.title_name,
+        ROUND(SUM(
+          CASE
+            WHEN x.transaction_type IN ('refund', 'chargeback') THEN -1
+            ELSE 1
+          END * (CAST(x.gross_amount_usd AS DOUBLE) - CAST(x.platform_fee_usd AS DOUBLE))
+        ), 2) AS studio_net_revenue_usd
+      FROM transactions AS x
+      JOIN titles AS t ON x.title_id = t.title_id
+      GROUP BY t.title_name
+      ORDER BY studio_net_revenue_usd DESC
+
+  platform_revenue:
+    source: portfolio
+    sql: |
+      SELECT
+        platform,
+        ROUND(SUM(
+          CASE
+            WHEN transaction_type IN ('refund', 'chargeback') THEN -1
+            ELSE 1
+          END * (CAST(gross_amount_usd AS DOUBLE) - CAST(platform_fee_usd AS DOUBLE))
+        ), 2) AS studio_net_revenue_usd
+      FROM transactions
+      GROUP BY platform
+      ORDER BY studio_net_revenue_usd DESC
+
+  monthly_players:
+    source: portfolio
+    sql: |
+      SELECT
+        CAST(DATE_TRUNC('month', CAST(session_start_at AS TIMESTAMP)) AS DATE) AS activity_month,
+        COUNT(DISTINCT player_id) AS monthly_active_players
+      FROM play_sessions
+      GROUP BY 1
+      ORDER BY 1
+
+  title_reviews:
+    source: portfolio
+    sql: |
+      SELECT
+        t.title_name,
+        COUNT(*) AS review_count,
+        ROUND(AVG(CAST(r.rating AS DOUBLE)), 2) AS average_rating,
+        ROUND(AVG(CASE WHEN CAST(r.is_recommended AS BOOLEAN) THEN 1.0 ELSE 0.0 END), 3) AS recommendation_rate
+      FROM reviews AS r
+      JOIN titles AS t ON r.title_id = t.title_id
+      GROUP BY t.title_name
+      ORDER BY average_rating DESC, review_count DESC
+
+charts:
+  studio_revenue:
+    type: kpi
+    query: headline
+    label: Studio net revenue
+    value: studio_net_revenue_usd
+    style:
+      value:
+        format: currency
+
+  players_seen:
+    type: kpi
+    query: headline
+    label: Players seen
+    value: players_seen
+    style:
+      value:
+        format: integer
+
+  average_rating:
+    type: kpi
+    query: headline
+    label: Average review rating
+    value: average_rating
+    style:
+      value:
+        format: rating
+
+  revenue_trend:
+    type: line
+    query: monthly_revenue
+    title: Studio Net Revenue by Month
+    x: activity_month
+    y: studio_net_revenue_usd
+    y_label: Studio net revenue (USD)
+    style:
+      axis_y:
+        labels:
+          format: "$,.3~s"
+
+  player_trend:
+    type: line
+    query: monthly_players
+    title: Monthly Active Players
+    x: activity_month
+    y: monthly_active_players
+    y_label: Unique players with a session
+
+  title_revenue_chart:
+    type: bar
+    query: title_revenue
+    title: Studio Net Revenue by Title
+    x: title_name
+    y: studio_net_revenue_usd
+    y_label: Studio net revenue (USD)
+    style:
+      axis_y:
+        labels:
+          format: "$,.3~s"
+
+  platform_revenue_chart:
+    type: bar
+    query: platform_revenue
+    title: Studio Net Revenue by Storefront
+    x: platform
+    y: studio_net_revenue_usd
+    y_label: Studio net revenue (USD)
+    style:
+      axis_y:
+        labels:
+          format: "$,.3~s"
+
+  review_detail:
+    type: table
+    query: title_reviews
+    title: Review Signal by Title
+    style:
+      columns:
+        average_rating:
+          format: rating
+        recommendation_rate:
+          format: percent
+
+rows:
+  - cols:
+      - studio_revenue
+      - players_seen
+      - average_rating
+  - cols:
+      - width: "62%"
+        rows:
+          - revenue_trend
+      - rows:
+          - player_trend
+  - cols:
+      - width: "62%"
+        rows:
+          - title_revenue_chart
+      - rows:
+          - platform_revenue_chart
+  - review_detail
